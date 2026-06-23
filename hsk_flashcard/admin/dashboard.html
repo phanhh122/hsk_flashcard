@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HSK Admin — Dashboard</title>
+    <link rel="stylesheet" href="admin-shared.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        .chart-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 24px;
+        }
+        
+        .chart-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+        }
+        
+        .chart-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+        
+        canvas {
+            max-height: 220px;
+        }
+        
+        .recent-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .recent-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--bg3);
+            border-radius: 8px;
+            padding: 10px 14px;
+        }
+        
+        .recent-item .ava {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--primary-dim);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #818CF8;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        
+        .recent-item .info {
+            flex: 1;
+        }
+        
+        .recent-item .rname {
+            font-size: 13px;
+            font-weight: 600;
+        }
+        
+        .recent-item .rmeta {
+            font-size: 11px;
+            color: var(--muted);
+        }
+        
+        @media (max-width: 900px) {
+            .chart-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar-logo">
+            <div class="icon">汉</div>
+            <div class="name">HSK <span>Admin</span></div>
+        </div>
+        <div class="nav-section">
+            <div class="nav-label">Tổng quan</div>
+            <a href="dashboard.html" class="nav-item active"><span class="nav-icon">📊</span> Dashboard</a>
+        </div>
+        <div class="nav-section">
+            <div class="nav-label">Quản lý</div>
+            <a href="users.html" class="nav-item"><span class="nav-icon">👥</span> Người dùng</a>
+            <a href="vocabulary.html" class="nav-item"><span class="nav-icon">📚</span> Từ vựng</a>
+        </div>
+        <div class="nav-section">
+            <div class="nav-label">Hệ thống</div>
+            <a href="../index.html" class="nav-item" target="_blank"><span class="nav-icon">🌐</span> Xem trang học</a>
+        </div>
+        <div class="sidebar-footer">
+            <div class="user-chip">
+                <div class="avatar" id="sb-ava">A</div>
+                <div class="info">
+                    <div class="uname" id="sb-name">Admin</div>
+                    <div class="urole">⚙️ Quản trị viên</div>
+                </div>
+            </div>
+            <button class="logout-btn" onclick="doLogout()">🚪 Đăng xuất</button>
+        </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="main">
+        <div class="topbar">
+            <div>
+                <div class="page-title">Dashboard</div>
+                <div class="page-sub" id="date-display"></div>
+            </div>
+            <div class="flex gap-2">
+                <button class="btn btn-ghost btn-sm" onclick="loadStats()">↻ Làm mới</button>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- STATS -->
+            <div class="stat-grid" id="stat-grid">
+                <div class="stat-card blue">
+                    <div class="stat-icon">👥</div>
+                    <div class="stat-label">Tổng Users</div>
+                    <div class="stat-value" id="s-users">—</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-icon">📚</div>
+                    <div class="stat-label">Từ vựng</div>
+                    <div class="stat-value" id="s-vocab">—</div>
+                </div>
+                <div class="stat-card orange">
+                    <div class="stat-icon">🔥</div>
+                    <div class="stat-label">Active hôm nay</div>
+                    <div class="stat-value" id="s-active">—</div>
+                </div>
+                <div class="stat-card red">
+                    <div class="stat-icon">🎓</div>
+                    <div class="stat-label">Từ đã học (toàn HT)</div>
+                    <div class="stat-value" id="s-learned">—</div>
+                </div>
+            </div>
+
+            <div class="chart-row">
+                <!-- Users by level chart -->
+                <div class="chart-card">
+                    <div class="chart-title">📊 Phân bổ từ vựng theo HSK</div>
+                    <canvas id="chart-vocab"></canvas>
+                </div>
+
+                <!-- Recent users -->
+                <div class="chart-card">
+                    <div class="chart-title">🕐 Người dùng mới nhất</div>
+                    <div class="recent-list" id="recent-users">
+                        <div class="empty-state">
+                            <div>Đang tải...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script>
+        const API_BASE = (() => {
+    // Nếu mở từ file:// thì dùng localhost:3000
+    if (location.protocol === 'file:') return 'http://localhost:3000';
+    // Nếu đang chạy trên port 3000 (Node.js trực tiếp) thì dùng gốc (tránh CORS)
+    if (location.port === '3000') return '';
+    // Nếu dùng live-server / VS Code / port khác thì vẫn gọi sang :3000
+    return `${location.protocol}//${location.hostname}:3000`;
+})();
+
+        // Auth guar3
+        const adminUser = (() => {
+            try {
+                return JSON.parse(localStorage.getItem('adminUser'));
+            } catch {
+                return null;
+            }
+        })();
+        if (!adminUser || adminUser.role !== 'admin') location.replace('login.html');
+
+        document.getElementById('sb-name').textContent = adminUser.name || adminUser.username;
+        document.getElementById('sb-ava').textContent = (adminUser.name || adminUser.username || 'A')[0].toUpperCase();
+
+        const now = new Date();
+        document.getElementById('date-display').textContent =
+            now.toLocaleDateString('vi-VN', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+
+        let vocabChart = null;
+
+        async function loadStats() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/stats`, {
+                    headers: {
+                        'Authorization': `Bearer ${adminUser.token}`
+                    }
+                });
+                if (!res.ok) throw new Error('Unauthorized');
+                const d = await res.json();
+
+                document.getElementById('s-users').textContent = d.totalUsers ?? '—';
+                document.getElementById('s-vocab').textContent = d.totalVocab ?? '—';
+                document.getElementById('s-active').textContent = d.activeToday ?? '—';
+                document.getElementById('s-learned').textContent = d.totalLearned ?? '—';
+
+                // Recent users
+                if (Array.isArray(d.recentUsers) && d.recentUsers.length) {
+                    document.getElementById('recent-users').innerHTML = d.recentUsers.map(u => `
+        <div class="recent-item">
+          <div class="ava">${(u.name||u.username||'?')[0].toUpperCase()}</div>
+          <div class="info">
+            <div class="rname">${escHtml(u.name || u.username)}</div>
+            <div class="rmeta">@${escHtml(u.username)} · ${u.role === 'admin' ? '⚙️ Admin' : '👤 Học viên'}</div>
+          </div>
+          <span class="badge ${u.role === 'admin' ? 'badge-admin' : 'badge-user'}">${u.role}</span>
+        </div>
+      `).join('');
+                }
+
+                // Vocab chart
+                if (Array.isArray(d.vocabByLevel)) {
+                    const labels = d.vocabByLevel.map(r => `HSK ${r.level}`);
+                    const values = d.vocabByLevel.map(r => r.count);
+                    if (vocabChart) vocabChart.destroy();
+                    const ctx = document.getElementById('chart-vocab').getContext('2d');
+                    vocabChart = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels,
+                            datasets: [{
+                                label: 'Số từ',
+                                data: values,
+                                backgroundColor: ['#818CF8', '#6EE7B7', '#FCD34D', '#FCA5A5', '#34D399', '#F472B6'],
+                                borderRadius: 6,
+                                borderSkipped: false,
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: {
+                                    display: false
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    ticks: {
+                                        color: '#94A3B8'
+                                    },
+                                    grid: {
+                                        color: 'rgba(148,163,184,0.08)'
+                                    }
+                                },
+                                y: {
+                                    ticks: {
+                                        color: '#94A3B8'
+                                    },
+                                    grid: {
+                                        color: 'rgba(148,163,184,0.08)'
+                                    },
+                                    beginAtZero: true
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Lỗi tải dữ liệu: ' + e.message, 'error');
+            }
+        }
+
+        function doLogout() {
+            localStorage.removeItem('adminUser');
+            location.replace('login.html');
+        }
+
+        function escHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str || '';
+            return d.innerHTML;
+        }
+
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            t.className = `toast ${type}`;
+            t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+            c.appendChild(t);
+            setTimeout(() => t.remove(), 3500);
+        }
+
+        loadStats();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HSK Admin — Từ vựng</title>
+<link rel="stylesheet" href="admin-shared.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">汉</div>
+    <div class="name">HSK <span>Admin</span></div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Tổng quan</div>
+    <a href="dashboard.html" class="nav-item"><span class="nav-icon">📊</span> Dashboard</a>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Quản lý</div>
+    <a href="users.html"      class="nav-item"><span class="nav-icon">👥</span> Người dùng</a>
+    <a href="vocabulary.html" class="nav-item active"><span class="nav-icon">📚</span> Từ vựng</a>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Hệ thống</div>
+    <a href="../index.html" class="nav-item" target="_blank"><span class="nav-icon">🌐</span> Xem trang học</a>
+  </div>
+  <div class="sidebar-footer">
+    <div class="user-chip">
+      <div class="avatar" id="sb-ava">A</div>
+      <div class="info">
+        <div class="uname" id="sb-name">Admin</div>
+        <div class="urole">⚙️ Quản trị viên</div>
+      </div>
+    </div>
+    <button class="logout-btn" onclick="doLogout()">🚪 Đăng xuất</button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="page-title">📚 Từ vựng</div>
+      <div class="page-sub" id="vocab-count-label">Quản lý từ vựng HSK</div>
+    </div>
+    <button class="btn btn-primary" onclick="openModal()">+ Thêm từ</button>
+  </div>
+  <div class="content">
+    <div class="card mb-6">
+      <div class="flex items-center justify-between mb-4" style="gap:12px;flex-wrap:wrap">
+        <div class="search-bar" style="flex:1;min-width:200px;max-width:360px">
+          <span class="icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Tìm hanzi, pinyin, nghĩa..." oninput="filterVocab()">
+        </div>
+        <div class="flex gap-2">
+          <select id="filter-level" onchange="filterVocab()" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:8px;font-size:13px;outline:none;">
+            <option value="">Tất cả HSK</option>
+            <option value="1">HSK 1</option>
+            <option value="2">HSK 2</option>
+            <option value="3">HSK 3</option>
+            <option value="4">HSK 4</option>
+            <option value="5">HSK 5</option>
+            <option value="6">HSK 6</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" onclick="loadVocab()">↻ Làm mới</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Hanzi</th><th>Pinyin</th><th>Nghĩa</th><th>Level</th><th>Ví dụ</th><th style="width:120px">Hành động</th></tr>
+          </thead>
+          <tbody id="vocab-tbody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="overlay" id="modal-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Thêm từ vựng</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Hanzi *</label>
+        <input type="text" id="f-hanzi" placeholder="你好">
+      </div>
+      <div class="form-field">
+        <label>Pinyin *</label>
+        <input type="text" id="f-pinyin" placeholder="nǐ hǎo">
+      </div>
+      <div class="form-field full">
+        <label>Nghĩa tiếng Việt *</label>
+        <input type="text" id="f-meaning" placeholder="Xin chào">
+      </div>
+      <div class="form-field">
+        <label>HSK Level *</label>
+        <select id="f-level">
+          <option value="1">HSK 1</option>
+          <option value="2">HSK 2</option>
+          <option value="3">HSK 3</option>
+          <option value="4">HSK 4</option>
+          <option value="5">HSK 5</option>
+          <option value="6">HSK 6</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Loại từ</label>
+        <input type="text" id="f-type" placeholder="danh từ, động từ...">
+      </div>
+      <div class="form-field full">
+        <label>Câu ví dụ (Hán)</label>
+        <input type="text" id="f-example" placeholder="你好吗?">
+      </div>
+      <div class="form-field full">
+        <label>Pinyin ví dụ</label>
+        <input type="text" id="f-example-pinyin" placeholder="nǐ hǎo ma?">
+      </div>
+      <div class="form-field full">
+        <label>Nghĩa câu ví dụ</label>
+        <input type="text" id="f-example-meaning" placeholder="Bạn có khỏe không?">
+      </div>
+    </div>
+    <div id="modal-err" style="color:var(--danger);font-size:13px;margin-top:12px;display:none"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Hủy</button>
+      <button class="btn btn-primary" id="modal-save-btn" onclick="saveVocab()">Lưu</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm delete -->
+<div class="overlay" id="confirm-overlay">
+  <div class="modal" style="width:400px">
+    <div class="modal-header">
+      <div class="modal-title">Xóa từ vựng</div>
+      <button class="modal-close" onclick="closeConfirm()">✕</button>
+    </div>
+    <p id="confirm-msg" style="color:var(--muted);font-size:14px"></p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeConfirm()">Hủy</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">Xóa</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+const API_BASE = (() => {
+    // Nếu mở từ file:// thì dùng localhost:3000
+    if (location.protocol === 'file:') return 'http://localhost:3000';
+    // Nếu đang chạy trên port 3000 (Node.js trực tiếp) thì dùng gốc (tránh CORS)
+    if (location.port === '3000') return '';
+    // Nếu dùng live-server / VS Code / port khác thì vẫn gọi sang :3000
+    return `${location.protocol}//${location.hostname}:3000`;
+})();
+
+const adminUser = (() => { try { return JSON.parse(localStorage.getItem('adminUser')); } catch { return null; } })();
+if (!adminUser || adminUser.role !== 'admin') location.replace('login.html');
+document.getElementById('sb-name').textContent = adminUser.name || adminUser.username;
+document.getElementById('sb-ava').textContent = (adminUser.name || adminUser.username || 'A')[0].toUpperCase();
+
+let allVocab = [];
+let editingId = null;
+let deletingId = null;
+
+const authHeaders = {
+  'Content-Type': 'application/json',
+  'Authorization': 'Bearer ' + adminUser.token
+};
+
+async function loadVocab() {
+  try {
+    const res = await fetch(API_BASE + '/api/admin/vocab', { headers: authHeaders });
+    if (!res.ok) throw new Error('Loi ' + res.status);
+    allVocab = await res.json();
+    document.getElementById('vocab-count-label').textContent = 'Tong: ' + allVocab.length + ' tu';
+    filterVocab();
+  } catch(e) { showToast('Loi tai tu vung: ' + e.message, 'error'); }
+}
+
+function filterVocab() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  const lv = document.getElementById('filter-level').value;
+  const filtered = allVocab.filter(v => {
+    const matchQ = !q || (v.word||v.hanzi||'').includes(q) ||
+                   (v.pinyin||'').toLowerCase().includes(q) ||
+                   (v.meaning||'').toLowerCase().includes(q);
+    return matchQ && (!lv || String(v.hsk_level || v.level) === lv);
+  });
+  renderVocab(filtered);
+}
+
+function renderVocab(vocab) {
+  const tbody = document.getElementById('vocab-tbody');
+  if (!vocab.length) {
+    tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="icon">📚</div><div>Khong tim thay tu vung</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = vocab.map(v => {
+    const hanzi = v.word || v.hanzi || '';
+    const level = v.hsk_level || v.level || '';
+    const example = v.example_sentence || v.example || '';
+    return '<tr>' +
+      '<td style="font-size:18px;font-weight:700">' + escHtml(hanzi) + '</td>' +
+      '<td style="color:#818CF8">' + escHtml(v.pinyin || '') + '</td>' +
+      '<td>' + escHtml(v.meaning || '') + '</td>' +
+      '<td><span class="badge badge-hsk' + level + '">HSK ' + level + '</span></td>' +
+      '<td style="color:var(--muted);font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(example) + '</td>' +
+      '<td><div class="flex gap-2">' +
+        '<button class="btn btn-ghost btn-sm" onclick="editVocab(' + v.id + ')">✏️</button>' +
+        '<button class="btn btn-danger btn-sm" onclick="askDelete(' + v.id + ',\'' + escHtml(hanzi) + '\')">🗑</button>' +
+      '</div></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function openModal(id) {
+  editingId = id || null;
+  document.getElementById('modal-title').textContent = id ? 'Sua tu vung' : 'Them tu vung';
+  document.getElementById('modal-err').style.display = 'none';
+  if (!id) {
+    ['f-hanzi','f-pinyin','f-meaning','f-example','f-example-pinyin','f-example-meaning','f-type'].forEach(k => {
+      document.getElementById(k).value = '';
+    });
+    document.getElementById('f-level').value = '1';
+  }
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
+
+function editVocab(id) {
+  const v = allVocab.find(x => x.id === id);
+  if (!v) return;
+  editingId = id;
+  document.getElementById('f-hanzi').value = v.word || v.hanzi || '';
+  document.getElementById('f-pinyin').value = v.pinyin || '';
+  document.getElementById('f-meaning').value = v.meaning || '';
+  document.getElementById('f-level').value = String(v.hsk_level || v.level || '1');
+  document.getElementById('f-type').value = v.word_type || '';
+  document.getElementById('f-example').value = v.example_sentence || v.example || '';
+  document.getElementById('f-example-pinyin').value = v.example_pinyin || '';
+  document.getElementById('f-example-meaning').value = v.example_meaning || '';
+  document.getElementById('modal-title').textContent = 'Sua tu vung';
+  document.getElementById('modal-err').style.display = 'none';
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+async function saveVocab() {
+  const hanzi   = document.getElementById('f-hanzi').value.trim();
+  const pinyin  = document.getElementById('f-pinyin').value.trim();
+  const meaning = document.getElementById('f-meaning').value.trim();
+  const level   = document.getElementById('f-level').value;
+
+  const errEl = document.getElementById('modal-err');
+  if (!hanzi || !pinyin || !meaning) {
+    errEl.textContent = 'Vui long dien day du Hanzi, Pinyin, Nghia';
+    errEl.style.display = 'block';
+    return;
+  }
+  errEl.style.display = 'none';
+
+  const body = {
+    hanzi, pinyin, meaning,
+    level: parseInt(level),
+    word_type: document.getElementById('f-type').value.trim(),
+    example: document.getElementById('f-example').value.trim(),
+    example_pinyin: document.getElementById('f-example-pinyin').value.trim(),
+    example_meaning: document.getElementById('f-example-meaning').value.trim()
+  };
+
+  const btn = document.getElementById('modal-save-btn');
+  btn.disabled = true;
+  btn.textContent = 'Dang luu...';
+
+  try {
+    const url = editingId
+      ? API_BASE + '/api/admin/vocab/' + editingId
+      : API_BASE + '/api/admin/vocab';
+    const method = editingId ? 'PUT' : 'POST';
+    const res = await fetch(url, { method, headers: authHeaders, body: JSON.stringify(body) });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.message || 'Loi luu'); }
+    showToast(editingId ? 'Da cap nhat tu vung' : 'Da them tu vung moi', 'success');
+    closeModal();
+    loadVocab();
+  } catch(e) {
+    errEl.textContent = 'Loi: ' + e.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Luu';
+  }
+}
+
+function askDelete(id, hanzi) {
+  deletingId = id;
+  document.getElementById('confirm-msg').textContent = 'Ban chac chan muon xoa tu "' + hanzi + '"? Hanh dong nay khong the hoan tac!';
+  document.getElementById('confirm-overlay').classList.add('show');
+}
+function closeConfirm() {
+  document.getElementById('confirm-overlay').classList.remove('show');
+  deletingId = null;
+}
+async function confirmDelete() {
+  if (!deletingId) return;
+  const id = deletingId;
+  closeConfirm();
+  try {
+    const res = await fetch(API_BASE + '/api/admin/vocab/' + id, { method: 'DELETE', headers: authHeaders });
+    if (!res.ok) throw new Error('Loi xoa');
+    showToast('Da xoa tu vung', 'success');
+    loadVocab();
+  } catch(e) { showToast('Loi: ' + e.message, 'error'); }
+}
+
+function doLogout() { localStorage.removeItem('adminUser'); location.replace('login.html'); }
+
+function escHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = String(str || '');
+  return d.innerHTML;
+}
+function showToast(msg, type) {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || 'success');
+  t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+loadVocab();
+</script>
+</body>
+</html>

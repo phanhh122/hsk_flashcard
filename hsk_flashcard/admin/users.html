@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HSK Admin — Người dùng</title>
+<link rel="stylesheet" href="admin-shared.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">汉</div>
+    <div class="name">HSK <span>Admin</span></div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Tổng quan</div>
+    <a href="dashboard.html" class="nav-item"><span class="nav-icon">📊</span> Dashboard</a>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Quản lý</div>
+    <a href="users.html"      class="nav-item active"><span class="nav-icon">👥</span> Người dùng</a>
+    <a href="vocabulary.html" class="nav-item"><span class="nav-icon">📚</span> Từ vựng</a>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Hệ thống</div>
+    <a href="../index.html" class="nav-item" target="_blank"><span class="nav-icon">🌐</span> Xem trang học</a>
+  </div>
+  <div class="sidebar-footer">
+    <div class="user-chip">
+      <div class="avatar" id="sb-ava">A</div>
+      <div class="info">
+        <div class="uname" id="sb-name">Admin</div>
+        <div class="urole">⚙️ Quản trị viên</div>
+      </div>
+    </div>
+    <button class="logout-btn" onclick="doLogout()">🚪 Đăng xuất</button>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="page-title">👥 Người dùng</div>
+      <div class="page-sub">Quản lý tài khoản người dùng</div>
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="loadUsers()">↻ Làm mới</button>
+  </div>
+  <div class="content">
+    <div class="card mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="search-bar" style="flex:1; max-width:360px">
+          <span class="icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Tìm tên, username, email..." oninput="filterUsers()">
+        </div>
+        <select id="filter-role" onchange="filterUsers()" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:8px;font-size:13px;outline:none;">
+          <option value="">Tất cả role</option>
+          <option value="admin">Admin</option>
+          <option value="user">User</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#ID</th><th>Tên</th><th>Username</th><th>Email</th>
+              <th>Role</th><th title="Số liệu được đồng bộ từ thiết bị user mỗi khi họ học; có thể trễ nếu user chưa mở app gần đây">Tiến độ học</th><th>Streak</th><th>Hoạt động cuối</th><th>Ngày tạo</th><th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody">
+            <tr><td colspan="10" style="text-align:center;color:var(--muted);padding:40px">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="overlay" id="confirm-overlay">
+  <div class="modal" style="width:400px">
+    <div class="modal-header">
+      <div class="modal-title" id="confirm-title">Xác nhận</div>
+      <button class="modal-close" onclick="closeConfirm()">✕</button>
+    </div>
+    <p id="confirm-msg" style="color:var(--muted);font-size:14px;margin-bottom:4px"></p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeConfirm()">Hủy</button>
+      <button class="btn btn-danger" onclick="confirmAction()">Xác nhận</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+const API_BASE = (() => {
+    // Nếu mở từ file:// thì dùng localhost:3000
+    if (location.protocol === 'file:') return 'http://localhost:3000';
+    // Nếu đang chạy trên port 3000 (Node.js trực tiếp) thì dùng gốc (tránh CORS)
+    if (location.port === '3000') return '';
+    // Nếu dùng live-server / VS Code / port khác thì vẫn gọi sang :3000
+    return `${location.protocol}//${location.hostname}:3000`;
+})();
+
+const adminUser = (() => { try { return JSON.parse(localStorage.getItem('adminUser')); } catch { return null; } })();
+if (!adminUser || adminUser.role !== 'admin') location.replace('login.html');
+document.getElementById('sb-name').textContent = adminUser.name || adminUser.username;
+document.getElementById('sb-ava').textContent = (adminUser.name || adminUser.username || 'A')[0].toUpperCase();
+
+let allUsers = [];
+let totalWords = 0;
+let pendingAction = null;
+
+const authHeaders = {
+  'Content-Type': 'application/json',
+  'Authorization': 'Bearer ' + adminUser.token
+};
+
+async function loadUsers() {
+  try {
+    const res = await fetch(API_BASE + '/api/admin/users', { headers: authHeaders });
+    if (!res.ok) throw new Error('Loi ' + res.status);
+    const data = await res.json();
+    allUsers = data.users || [];
+    totalWords = data.totalWords || 0;
+    renderUsers(allUsers);
+  } catch(e) { showToast('Loi tai users: ' + e.message, 'error'); }
+}
+
+function filterUsers() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  const role = document.getElementById('filter-role').value;
+  const filtered = allUsers.filter(u => {
+    const matchQ = !q || (u.name||'').toLowerCase().includes(q) ||
+                   (u.username||'').toLowerCase().includes(q) ||
+                   (u.email||'').toLowerCase().includes(q);
+    return matchQ && (!role || u.role === role);
+  });
+  renderUsers(filtered);
+}
+
+function renderUsers(users) {
+  const tbody = document.getElementById('users-tbody');
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="10"><div class="empty-state"><div class="icon">👤</div><div>Không tìm thấy user</div></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = users.map(u => {
+    const safeRole = u.role || 'user';
+    const safeName = escHtml(u.name || u.fullname || '—');
+    const safeUser = escHtml(u.username);
+    const safeEmail = escHtml(u.email || '—');
+    const createdAt = u.created_at ? new Date(u.created_at).toLocaleDateString('vi-VN') : '—';
+    const isMe = u.id === adminUser.id;
+    const lastActive = formatLastActive(u.last_active_date);
+    const learned = u.words_learned || 0;
+    const pct = totalWords > 0 ? Math.min(100, Math.round((learned / totalWords) * 100)) : 0;
+    return '<tr>' +
+      '<td class="mono" style="color:var(--muted)">' + u.id + '</td>' +
+      '<td><strong>' + safeName + '</strong>' + (isMe ? ' <span class="badge" style="background:var(--primary-dim);color:var(--primary)">Bạn</span>' : '') + '</td>' +
+      '<td class="mono">' + safeUser + '</td>' +
+      '<td style="color:var(--muted)">' + safeEmail + '</td>' +
+      '<td><span class="badge ' + (safeRole === 'admin' ? 'badge-admin' : 'badge-user') + '">' + safeRole + '</span></td>' +
+      '<td>' +
+        '<div class="mono" style="white-space:nowrap">' + learned + ' / ' + totalWords + ' <span style="color:var(--muted)">(' + pct + '%)</span></div>' +
+        '<div style="background:var(--border);border-radius:4px;height:5px;margin-top:4px;width:100%;max-width:90px;overflow:hidden">' +
+          '<div style="background:var(--primary);height:100%;width:' + pct + '%"></div>' +
+        '</div>' +
+      '</td>' +
+      '<td class="mono">' + (u.streak || 0) + ' 🔥</td>' +
+      '<td style="color:' + lastActive.color + '">' + lastActive.text + '</td>' +
+      '<td style="color:var(--muted)">' + createdAt + '</td>' +
+      '<td><div class="flex gap-2">' +
+        (!isMe
+          ? '<button class="btn btn-warning btn-sm" onclick="toggleRole(' + u.id + ',\'' + safeRole + '\')">' +
+            (safeRole === 'admin' ? '↓ Hạ quyền' : '↑ Lên Admin') + '</button>'
+          : '<button class="btn btn-warning btn-sm" disabled title="Không thể tự đổi quyền của chính mình">↓ Hạ quyền</button>') +
+        '<button class="btn btn-ghost btn-sm" onclick="resetProgress(' + u.id + ',\'' + safeName + '\')" title="Chỉ reset số liệu trên server (streak, số từ, ngày hoạt động). Lưu ý: danh sách từ đã học của user được lưu trên trình duyệt của họ (localStorage) nên không bị xóa bởi nút này.">🔄 Reset</button>' +
+        (!isMe ? '<button class="btn btn-danger btn-sm" onclick="deleteUser(' + u.id + ',\'' + safeName + '\')">🗑</button>' : '') +
+      '</div></td>' +
+    '</tr>';
+  }).join('');
+}
+
+// Hiển thị thời điểm hoạt động cuối dưới dạng dễ hiểu + màu sắc gợi ý mức độ
+// "nóng/lạnh" để admin nhận biết nhanh user nào sắp mất streak.
+function formatLastActive(rawDate) {
+  if (!rawDate) return { text: 'Chưa học', color: 'var(--muted)' };
+
+  const d = new Date(rawDate);
+  if (isNaN(d.getTime())) return { text: 'Chưa học', color: 'var(--muted)' };
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dDay  = new Date(d); dDay.setHours(0,0,0,0);
+  const diffDays = Math.round((today - dDay) / 86400000);
+
+  if (diffDays <= 0) return { text: 'Hôm nay', color: 'var(--success)' };
+  if (diffDays === 1) return { text: 'Hôm qua', color: 'var(--warning)' };
+  return { text: diffDays + ' ngày trước', color: 'var(--danger)' };
+}
+
+function toggleRole(id, currentRole) {
+  const newRole = currentRole === 'admin' ? 'user' : 'admin';
+  pendingAction = async () => {
+    const res = await fetch(API_BASE + '/api/admin/users/' + id, {
+      method: 'PUT', headers: authHeaders,
+      body: JSON.stringify({ role: newRole })
+    });
+    if (!res.ok) throw new Error('Loi cap nhat');
+    showToast('Da doi role thanh ' + newRole, 'success');
+    loadUsers();
+  };
+  showConfirm('Doi quyen', 'Doi role user #' + id + ' thanh "' + newRole + '"?');
+}
+
+function resetProgress(id, name) {
+  pendingAction = async () => {
+    const res = await fetch(API_BASE + '/api/admin/users/' + id, {
+      method: 'PUT', headers: authHeaders,
+      body: JSON.stringify({ reset_progress: true })
+    });
+    if (!res.ok) throw new Error('Loi reset');
+    showToast('Da reset tien do cua ' + name, 'success');
+    loadUsers();
+  };
+  showConfirm('Reset tien do', 'Xoa toan bo tien do hoc cua ' + name + '?');
+}
+
+function deleteUser(id, name) {
+  pendingAction = async () => {
+    const res = await fetch(API_BASE + '/api/admin/users/' + id, { method: 'DELETE', headers: authHeaders });
+    if (!res.ok) throw new Error('Loi xoa');
+    showToast('Da xoa user ' + name, 'success');
+    loadUsers();
+  };
+  showConfirm('Xoa user', 'Ban chac chan muon xoa user ' + name + '? Hanh dong nay khong the hoan tac!');
+}
+
+function showConfirm(title, msg) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-msg').textContent = msg;
+  document.getElementById('confirm-overlay').classList.add('show');
+}
+function closeConfirm() {
+  document.getElementById('confirm-overlay').classList.remove('show');
+  pendingAction = null;
+}
+async function confirmAction() {
+  if (!pendingAction) return;
+  const action = pendingAction;
+  closeConfirm();
+  try { await action(); } catch(e) { showToast('Loi: ' + e.message, 'error'); }
+}
+
+function doLogout() {
+  localStorage.removeItem('adminUser');
+  location.replace('login.html');
+}
+
+function escHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = String(str || '');
+  return d.innerHTML;
+}
+
+function showToast(msg, type) {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || 'success');
+  t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+loadUsers();
+</script>
+</body>
+</html>
